@@ -19,19 +19,23 @@ pub struct TransducerFiles {
 }
 
 impl TransducerFiles {
-    /// Finds `encoder*.onnx`, `decoder*.onnx`, `joiner*.onnx` and `tokens.txt` in `dir`,
-    /// preferring int8 variants when both exist.
+    /// Finds `encoder*.onnx`, `decoder*.onnx`, `joiner*.onnx` (any case) and `tokens.txt`
+    /// in `dir`, preferring int8 variants when both exist.
     pub fn from_dir(dir: &Path) -> Result<Self> {
-        let names: Vec<String> = std::fs::read_dir(dir)
+        // (lowercase name for matching, real path)
+        let entries: Vec<(String, PathBuf)> = std::fs::read_dir(dir)
             .with_context(|| format!("cannot open model directory {}", dir.display()))?
-            .filter_map(|entry| entry.ok()?.file_name().into_string().ok())
+            .filter_map(|entry| {
+                let path = entry.ok()?.path();
+                Some((path.file_name()?.to_string_lossy().to_lowercase(), path))
+            })
             .collect();
         let find = |prefix: &str| -> Result<PathBuf> {
-            names
+            entries
                 .iter()
-                .filter(|n| n.starts_with(prefix) && n.ends_with(".onnx"))
-                .min_by_key(|n| !n.contains("int8"))
-                .map(|n| dir.join(n))
+                .filter(|(name, _)| name.starts_with(prefix) && name.ends_with(".onnx"))
+                .min_by_key(|(name, _)| !name.contains("int8"))
+                .map(|(_, path)| path.clone())
                 .with_context(|| format!("no {prefix}*.onnx in {}", dir.display()))
         };
         let tokens = dir.join("tokens.txt");

@@ -70,8 +70,8 @@ where
             });
             sink.lock().unwrap().extend(mono);
         },
-        // WASAPI flags a discontinuity (xrun) on the first packet of every stream; a
-        // dropped packet is harmless for dictation, so only real errors are reported.
+        // cpal reports WASAPI data discontinuities as Xrun and keeps streaming; a lost
+        // packet is harmless for dictation, so only real errors are reported.
         |err| {
             if !matches!(err.kind(), cpal::ErrorKind::Xrun) {
                 eprintln!("microphone error: {err}");

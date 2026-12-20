@@ -69,6 +69,10 @@ fn spoken_separators_are_ignored_while_matching() {
         command_text("barra skill guion creation").as_deref(),
         Some("/skill-creation")
     );
+    assert_eq!(
+        command_text("barra skill guion bajo creation ahora").as_deref(),
+        Some("/skill-creation ahora")
+    );
 }
 
 #[test]
