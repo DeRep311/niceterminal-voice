@@ -1,4 +1,3 @@
-use std::path::Path;
 use std::sync::mpsc;
 use std::time::{Duration, Instant};
 
@@ -6,15 +5,15 @@ use anyhow::{Context, Result, bail};
 use enigo::{Enigo, Keyboard};
 
 use niceterminal_voice::audio::{MODEL_RATE, Recorder, SpeechFilter};
+use niceterminal_voice::config::Config;
 use niceterminal_voice::engine::{ParakeetEngine, SpeechEngine, TransducerFiles};
-use niceterminal_voice::matcher::{CommandSpec, MatcherConfig, Outcome, resolve};
+use niceterminal_voice::matcher::{MatcherConfig, Outcome, resolve};
 use niceterminal_voice::ptt::{Action, KeyEvent, PushToTalk};
 
 const USAGE: &str = "usage: niceterminal-voice listen                 hold Right Ctrl to dictate into the focused window
        niceterminal-voice record [--seconds <n>]  record the microphone and print the transcript
-       niceterminal-voice transcribe <file.wav>   transcribe a wav file";
-const MODEL_DIR: &str = "models/parakeet-tdt-0.6b-v3";
-const VAD_MODEL: &str = "models/silero_vad.onnx";
+       niceterminal-voice transcribe <file.wav>   transcribe a wav file
+config: ./niceterminal-voice.toml in the working directory, else the built-in default";
 /// Shorter holds are treated as accidental taps.
 const MIN_HOLD: Duration = Duration::from_millis(250);
 
@@ -38,11 +37,12 @@ struct Pipeline {
 
 impl Pipeline {
     fn load() -> Result<Self> {
-        let files = TransducerFiles::from_dir(Path::new(MODEL_DIR))?;
+        let config = Config::load()?;
+        let files = TransducerFiles::from_dir(&config.model_dir)?;
         Ok(Self {
-            filter: SpeechFilter::load(Path::new(VAD_MODEL))?,
+            filter: SpeechFilter::load(&config.vad_model)?,
             engine: ParakeetEngine::load(&files, 4, "cpu")?,
-            matcher: default_matcher(),
+            matcher: config.matcher,
         })
     }
 
@@ -137,18 +137,5 @@ fn print_outcome(outcome: Option<Outcome>) {
             println!("command: {text} (score {score:.2})")
         }
         Some(Outcome::Text(text)) => println!("text: {text}"),
-    }
-}
-
-/// Temporary built-in command list until the config file lands (T5).
-fn default_matcher() -> MatcherConfig {
-    MatcherConfig {
-        commands: vec![
-            CommandSpec::new("/gentle:guide", &["guia"]),
-            CommandSpec::new("/gentle:changes", &["cambios"]),
-            CommandSpec::new("/btw", &["de paso"]),
-            CommandSpec::new("/skill-creation", &["crear skill"]),
-        ],
-        ..MatcherConfig::default()
     }
 }

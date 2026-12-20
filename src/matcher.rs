@@ -11,9 +11,10 @@
 //! - Without a confident match the transcript is returned unchanged as text.
 
 /// One command the matcher can produce, e.g. `/gentle:guide`.
-#[derive(Debug, Clone, PartialEq)]
+#[derive(Debug, Clone, PartialEq, serde::Deserialize)]
 pub struct CommandSpec {
     pub command: String,
+    #[serde(default)]
     pub aliases: Vec<String>,
 }
 
@@ -26,7 +27,8 @@ impl CommandSpec {
     }
 }
 
-#[derive(Debug, Clone, PartialEq)]
+#[derive(Debug, Clone, PartialEq, serde::Deserialize)]
+#[serde(default)]
 pub struct MatcherConfig {
     pub keywords: Vec<String>,
     pub commands: Vec<CommandSpec>,

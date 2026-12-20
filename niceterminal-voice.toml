@@ -1,0 +1,39 @@
+# niceterminal-voice configuration.
+# Looked up as ./niceterminal-voice.toml in the working directory; this same
+# file is embedded in the binary as the fallback. Paths are relative to the
+# working directory.
+
+model_dir = "models/parakeet-tdt-0.6b-v3"
+vad_model = "models/silero_vad.onnx"
+
+# An utterance is a command only when it starts with one of these words.
+keywords = ["barra", "slash", "comando"]
+
+# Minimum similarity (0..1) to accept a keyword or command. Lower = more lenient.
+threshold = 0.8
+
+# Each command can have aliases: Spanish names or the way the engine mishears
+# it with your voice (check the "> ..." log of `listen` and copy what it heard).
+[[commands]]
+command = "/gentle:guide"
+aliases = ["guia", "santal guide"]
+
+[[commands]]
+command = "/gentle:changes"
+aliases = ["cambios"]
+
+[[commands]]
+command = "/btw"
+aliases = ["de paso"]
+
+[[commands]]
+command = "/skill-creation"
+aliases = ["crear skill"]
+
+[[commands]]
+command = "/settings"
+aliases = ["configuracion", "ajustes"]
+
+[[commands]]
+command = "/reload"
+aliases = ["recargar"]
