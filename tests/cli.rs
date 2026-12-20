@@ -1,12 +1,12 @@
 use std::process::Command;
 
-use niceterminal_voice::instance::acquire;
+use niceterminal_voice::instance::{acquire, lock_path};
 
 /// While another daemon holds the lock, `listen` must refuse before hooking the keyboard.
 /// (If a real daemon is running on this machine it holds the lock, which is just as good.)
 #[test]
 fn listen_refuses_to_start_a_second_daemon() {
-    let _held = acquire(&std::env::temp_dir().join("niceterminal-voice.lock")).ok();
+    let _held = acquire(&lock_path()).ok();
 
     let output = Command::new(env!("CARGO_BIN_EXE_niceterminal-voice"))
         .arg("listen")

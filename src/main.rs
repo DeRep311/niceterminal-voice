@@ -78,7 +78,7 @@ fn listen(commands: Option<&Path>) -> Result<()> {
             std::thread::park();
         }
     }
-    let _lock = instance::acquire(&std::env::temp_dir().join("niceterminal-voice.lock"))?;
+    let _lock = instance::acquire(&instance::lock_path())?;
     let pipeline = Pipeline::load(commands)?;
     let mut keyboard =
         Enigo::new(&enigo::Settings::default()).context("cannot simulate keyboard input")?;
