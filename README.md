@@ -106,6 +106,7 @@ change the provider to `cuda`.
 
 ## Limitations
 
+- Only one `listen` runs at a time (a second one refuses to start), so dictation is never typed twice.
 - Windows does not deliver key events from elevated (administrator) windows to normal apps.
 - On Linux Wayland, global key hooks need extra setup.
 - The model paths are relative to the working directory.
@@ -136,3 +137,7 @@ cargo test -- --include-ignored     # plus model-backed tests (needs models/)
 cargo clippy --all-targets
 node --test pi-extension/           # Pi extension (Node 23.6+, runs .ts natively)
 ```
+
+`NICETERMINAL_VOICE_DRY_RUN=1 niceterminal-voice listen` loads everything and reports `ready`
+but installs no keyboard hook and types nothing; the end-to-end tests use it so they can never
+type into your windows.

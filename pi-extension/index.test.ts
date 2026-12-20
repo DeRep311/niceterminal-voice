@@ -9,6 +9,9 @@ import { fileURLToPath } from "node:url";
 
 import extension from "./index.ts";
 
+// The spawned daemons inherit this: no keyboard hook, no typing, no single-instance lock.
+process.env.NICETERMINAL_VOICE_DRY_RUN = "1";
+
 const REPO = resolve(dirname(fileURLToPath(import.meta.url)), "..");
 const EXE = process.platform === "win32" ? "niceterminal-voice.exe" : "niceterminal-voice";
 const ready = existsSync(join(REPO, "target", "release", EXE)) && existsSync(join(REPO, "models"));

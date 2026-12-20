@@ -8,6 +8,7 @@ use enigo::{Enigo, Keyboard};
 use niceterminal_voice::audio::{MODEL_RATE, Recorder, SpeechFilter};
 use niceterminal_voice::config::Config;
 use niceterminal_voice::engine::{ParakeetEngine, SpeechEngine, TransducerFiles};
+use niceterminal_voice::instance;
 use niceterminal_voice::matcher::{MatcherConfig, Outcome, resolve};
 use niceterminal_voice::ptt::{Action, KeyEvent, PushToTalk};
 
@@ -69,6 +70,15 @@ impl Pipeline {
 }
 
 fn listen(commands: Option<&Path>) -> Result<()> {
+    // Tests run the daemon without keyboard hook or typing, so it can never touch real windows.
+    if std::env::var_os("NICETERMINAL_VOICE_DRY_RUN").is_some() {
+        Pipeline::load(commands)?;
+        println!("ready");
+        loop {
+            std::thread::park();
+        }
+    }
+    let _lock = instance::acquire(&std::env::temp_dir().join("niceterminal-voice.lock"))?;
     let pipeline = Pipeline::load(commands)?;
     let mut keyboard =
         Enigo::new(&enigo::Settings::default()).context("cannot simulate keyboard input")?;
