@@ -1,0 +1,14 @@
+{
+  "name": "niceterminal-voice-pi",
+  "version": "0.1.0",
+  "private": true,
+  "type": "module",
+  "description": "Pi / Gentle Shell extension: /voz controls the niceterminal-voice dictation daemon",
+  "keywords": ["pi-package"],
+  "pi": {
+    "extensions": ["./index.ts"]
+  },
+  "scripts": {
+    "test": "node --test"
+  }
+}
