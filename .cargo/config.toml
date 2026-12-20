@@ -1,0 +1,4 @@
+# sherpa-onnx prebuilt static libs use the static C runtime (/MT); match it so
+# the linker does not mix runtimes. Also yields a portable .exe without VC++ redistributables.
+[target.x86_64-pc-windows-msvc]
+rustflags = ["-C", "target-feature=+crt-static"]

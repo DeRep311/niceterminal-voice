@@ -109,6 +109,20 @@ fn alternative_keywords_work() {
 }
 
 #[test]
+fn slightly_misheard_keyword_still_triggers() {
+    // Real Parakeet output: "Barras" when the next word starts with an s.
+    assert_eq!(
+        command_text("Barras gentle guide.").as_deref(),
+        Some("/gentle:guide")
+    );
+}
+
+#[test]
+fn unrelated_first_word_is_not_taken_as_keyword() {
+    assert_plain("barco gentle guide");
+}
+
+#[test]
 fn literal_slash_from_the_engine_is_matched() {
     assert_eq!(
         command_text("/gentle:guide").as_deref(),

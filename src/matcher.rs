@@ -1,8 +1,9 @@
 //! Turns a transcript into either a slash command or plain text.
 //!
 //! Rules:
-//! - Only an utterance that starts with a keyword ("barra", "slash", "comando")
-//!   or with a literal `/` is considered a command.
+//! - Only an utterance that starts with a keyword ("barra", "slash", "comando",
+//!   tolerating small mishearings such as "barras") or with a literal `/` is
+//!   considered a command.
 //! - The words after the keyword are fuzzy-matched against configured commands
 //!   and their aliases; spoken separators ("dos puntos", "guion", "guion bajo")
 //!   are ignored while matching.
@@ -70,10 +71,11 @@ pub fn resolve(transcript: &str, config: &MatcherConfig) -> Outcome {
         Some(rest) => (rest.split_whitespace().collect(), 0),
         None => {
             let words: Vec<&str> = trimmed.split_whitespace().collect();
-            let starts_with_keyword = words
-                .first()
-                .map(|w| compact(w))
-                .is_some_and(|first| config.keywords.iter().any(|k| compact(k) == first));
+            let starts_with_keyword = words.first().map(|w| compact(w)).is_some_and(|first| {
+                config.keywords.iter().any(|k| {
+                    strsim::normalized_levenshtein(&compact(k), &first) >= config.threshold
+                })
+            });
             if !starts_with_keyword {
                 return plain();
             }
