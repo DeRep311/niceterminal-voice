@@ -123,6 +123,11 @@ Learned from [micme](https://github.com/senad-d/micme), [Handy](https://github.c
 [pi-voice](https://github.com/earendil-works/pi-voice) and others. None of them map speech to
 slash commands, which is what this project adds.
 
+## License
+
+MIT, see [LICENSE](LICENSE). The speech models are downloaded separately and keep their own
+licenses (Parakeet TDT 0.6B v3: CC-BY-4.0, NVIDIA; Silero VAD: MIT).
+
 ## Development
 
 ```sh
