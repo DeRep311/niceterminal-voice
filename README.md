@@ -11,7 +11,7 @@ Say **"barra …"** and it becomes a slash command:
 | "barra gentle guide" | `/gentle:guide` |
 | "barra guía" | `/gentle:guide` (alias) |
 | "comando cambios" | `/gentle:changes` |
-| "barra skill creation para reviews" | `/skill-creation para reviews` |
+| "barra skill creation para reviews" | `/skill:skill-creation para reviews` |
 | "arreglá el bug del login" | `arreglá el bug del login` (plain dictation) |
 
 Everything runs locally and in-process: no server, no cloud, no Python.
@@ -52,6 +52,33 @@ Right Ctrl held → microphone (cpal) → Silero VAD keeps only speech → Parak
   command. The words after it are compared (accents, case and punctuation ignored, spoken
   separators like "dos puntos" or "guion" skipped) against every command and alias; leftover
   words become arguments. Below the similarity threshold it stays plain text: it never guesses.
+
+## Gentle Shell / Pi integration
+
+`pi-extension/` is a Pi package that runs the daemon for you from inside Gentle Shell:
+
+| Command | Effect |
+|---|---|
+| `/voz on` | starts `listen` with every slash command Pi knows (extensions, prompt templates, skills and built-ins) |
+| `/voz off` | stops it |
+| `/voz status` | tells whether it is running |
+
+The footer shows `🎙 voz: mantené Ctrl der.` while ready and `🔴 voz: grabando` while you hold
+the key. The daemon stops when you quit and comes back after `/reload` if it was on. Your
+`niceterminal-voice.toml` aliases still apply on top of the synced list.
+
+Install it by adding the folder to `packages` in your agent `settings.json`
+(Gentle Shell: `~/.gentle-shell/agent/settings.json`), then `/reload`:
+
+```json
+"packages": ["C:/path/to/niceterminal-voice/pi-extension"]
+```
+
+The extension runs `target/release/niceterminal-voice` from this repository, so build it first.
+Without the extension, `niceterminal-voice listen` in another terminal works the same way, with
+only the commands from the config.
+
+Tests: `node --test pi-extension/` (the end-to-end ones need the release build and `models/`).
 
 ## Configuration
 
@@ -102,4 +129,5 @@ slash commands, which is what this project adds.
 cargo test                          # unit tests
 cargo test -- --include-ignored     # plus model-backed tests (needs models/)
 cargo clippy --all-targets
+node --test pi-extension/           # Pi extension (Node 22.6+)
 ```
