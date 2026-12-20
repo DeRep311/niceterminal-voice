@@ -1,94 +1,143 @@
-use std::path::{Path, PathBuf};
-use std::process::ExitCode;
+use std::path::Path;
+use std::sync::mpsc;
+use std::time::{Duration, Instant};
+
+use anyhow::{Context, Result, bail};
+use enigo::{Enigo, Keyboard};
 
 use niceterminal_voice::audio::{MODEL_RATE, Recorder, SpeechFilter};
 use niceterminal_voice::engine::{ParakeetEngine, SpeechEngine, TransducerFiles};
 use niceterminal_voice::matcher::{CommandSpec, MatcherConfig, Outcome, resolve};
+use niceterminal_voice::ptt::{Action, KeyEvent, PushToTalk};
 
-const USAGE: &str = "usage: niceterminal-voice transcribe <file.wav> [--model-dir <dir>]
-       niceterminal-voice record [--seconds <n>]";
-const DEFAULT_MODEL_DIR: &str = "models/parakeet-tdt-0.6b-v3";
+const USAGE: &str = "usage: niceterminal-voice listen                 hold Right Ctrl to dictate into the focused window
+       niceterminal-voice record [--seconds <n>]  record the microphone and print the transcript
+       niceterminal-voice transcribe <file.wav>   transcribe a wav file";
+const MODEL_DIR: &str = "models/parakeet-tdt-0.6b-v3";
 const VAD_MODEL: &str = "models/silero_vad.onnx";
+/// Shorter holds are treated as accidental taps.
+const MIN_HOLD: Duration = Duration::from_millis(250);
 
-fn main() -> ExitCode {
+fn main() -> Result<()> {
     let args: Vec<String> = std::env::args().skip(1).collect();
-    match run(&args) {
-        Ok(()) => ExitCode::SUCCESS,
-        Err(message) => {
-            eprintln!("error: {message}");
-            ExitCode::FAILURE
-        }
+    match args.iter().map(String::as_str).collect::<Vec<_>>()[..] {
+        ["listen"] => listen(),
+        ["record"] => record(4),
+        ["record", "--seconds", n] => record(n.parse().context(USAGE)?),
+        ["transcribe", wav] => transcribe(wav),
+        _ => bail!(USAGE),
     }
 }
 
-fn run(args: &[String]) -> Result<(), String> {
-    match args.first().map(String::as_str) {
-        Some("transcribe") => transcribe(&args[1..]),
-        Some("record") => record(&args[1..]),
-        _ => Err(USAGE.to_string()),
+/// Speech engine plus the VAD that guards it from silence.
+struct Pipeline {
+    filter: SpeechFilter,
+    engine: ParakeetEngine,
+    matcher: MatcherConfig,
+}
+
+impl Pipeline {
+    fn load() -> Result<Self> {
+        let files = TransducerFiles::from_dir(Path::new(MODEL_DIR))?;
+        Ok(Self {
+            filter: SpeechFilter::load(Path::new(VAD_MODEL))?,
+            engine: ParakeetEngine::load(&files, 4, "cpu")?,
+            matcher: default_matcher(),
+        })
+    }
+
+    /// Transcribes the voiced part of a recording; `None` when nobody spoke.
+    fn understand(&self, samples: &[f32], rate: u32) -> Result<Option<Outcome>> {
+        let Some(speech) = self.filter.speech(samples, rate)? else {
+            return Ok(None);
+        };
+        let text = self.engine.transcribe(&speech, MODEL_RATE)?;
+        Ok((!text.is_empty()).then(|| resolve(&text, &self.matcher)))
     }
 }
 
-fn transcribe(args: &[String]) -> Result<(), String> {
-    let mut wav = None;
-    let mut model_dir = PathBuf::from(DEFAULT_MODEL_DIR);
-    let mut iter = args.iter();
-    while let Some(arg) = iter.next() {
-        match arg.as_str() {
-            "--model-dir" => {
-                model_dir = iter.next().map(PathBuf::from).ok_or(USAGE)?;
+fn listen() -> Result<()> {
+    let pipeline = Pipeline::load()?;
+    let mut keyboard =
+        Enigo::new(&enigo::Settings::default()).context("cannot simulate keyboard input")?;
+
+    let (events, keys) = mpsc::channel();
+    std::thread::spawn(move || {
+        let hook = rdev::listen(move |event| {
+            let key = match event.event_type {
+                rdev::EventType::KeyPress(rdev::Key::ControlRight) => KeyEvent::TriggerDown,
+                rdev::EventType::KeyRelease(rdev::Key::ControlRight) => KeyEvent::TriggerUp,
+                rdev::EventType::KeyPress(_) => KeyEvent::OtherDown,
+                _ => return,
+            };
+            let _ = events.send((key, Instant::now()));
+        });
+        eprintln!("keyboard hook stopped: {hook:?}");
+    });
+
+    eprintln!("ready: hold Right Ctrl, speak, release");
+    let mut ptt = PushToTalk::new(MIN_HOLD);
+    let mut recorder = None;
+    for (key, at) in keys {
+        match ptt.on(key, at) {
+            Action::Start => match Recorder::start() {
+                Ok(started) => recorder = Some(started),
+                Err(e) => eprintln!("microphone: {e:#}"),
+            },
+            Action::Cancel => recorder = None,
+            Action::Finish => {
+                let Some((samples, rate)) = recorder.take().map(Recorder::stop) else {
+                    continue;
+                };
+                let typed = match pipeline.understand(&samples, rate) {
+                    Ok(Some(Outcome::Command { text, .. } | Outcome::Text(text))) => text,
+                    Ok(None) => continue,
+                    Err(e) => {
+                        eprintln!("transcription: {e:#}");
+                        continue;
+                    }
+                };
+                eprintln!("> {typed}");
+                // No Enter: the user reviews before sending.
+                if let Err(e) = keyboard.text(&typed) {
+                    eprintln!("typing: {e}");
+                }
             }
-            other if wav.is_none() => wav = Some(other.to_string()),
-            _ => return Err(USAGE.to_string()),
+            Action::Ignore => {}
         }
-    }
-    let wav = wav.ok_or(USAGE)?;
-
-    let audio =
-        sherpa_onnx::Wave::read(&wav).ok_or_else(|| format!("cannot read wav file {wav}"))?;
-    let files = TransducerFiles::from_dir(&model_dir).map_err(|e| e.to_string())?;
-    let engine = ParakeetEngine::load(&files, 4, "cpu").map_err(|e| e.to_string())?;
-
-    let started = std::time::Instant::now();
-    let text = engine
-        .transcribe(audio.samples(), audio.sample_rate() as u32)
-        .map_err(|e| e.to_string())?;
-    eprintln!("transcribed in {} ms", started.elapsed().as_millis());
-
-    println!("transcript: {text}");
-    match resolve(&text, &default_matcher()) {
-        Outcome::Command { text, score, .. } => println!("command: {text} (score {score:.2})"),
-        Outcome::Text(_) => println!("plain text"),
     }
     Ok(())
 }
 
-fn record(args: &[String]) -> Result<(), String> {
-    let seconds: u64 = match args {
-        [] => 4,
-        [flag, n] if flag == "--seconds" => n.parse().map_err(|_| USAGE.to_string())?,
-        _ => return Err(USAGE.to_string()),
-    };
-    let filter = SpeechFilter::load(Path::new(VAD_MODEL)).map_err(|e| e.to_string())?;
-    let files =
-        TransducerFiles::from_dir(Path::new(DEFAULT_MODEL_DIR)).map_err(|e| e.to_string())?;
-    let engine = ParakeetEngine::load(&files, 4, "cpu").map_err(|e| e.to_string())?;
-
+fn record(seconds: u64) -> Result<()> {
+    let pipeline = Pipeline::load()?;
     eprintln!("recording {seconds} s...");
-    let recorder = Recorder::start().map_err(|e| e.to_string())?;
-    std::thread::sleep(std::time::Duration::from_secs(seconds));
+    let recorder = Recorder::start()?;
+    std::thread::sleep(Duration::from_secs(seconds));
     let (samples, rate) = recorder.stop();
-    eprintln!("captured {} samples at {rate} Hz", samples.len());
-
-    let Some(speech) = filter.speech(&samples, rate).map_err(|e| e.to_string())? else {
-        println!("no speech detected");
-        return Ok(());
-    };
-    let text = engine
-        .transcribe(&speech, MODEL_RATE)
-        .map_err(|e| e.to_string())?;
-    println!("transcript: {text}");
+    print_outcome(pipeline.understand(&samples, rate)?);
     Ok(())
+}
+
+fn transcribe(wav: &str) -> Result<()> {
+    let pipeline = Pipeline::load()?;
+    let audio =
+        sherpa_onnx::Wave::read(wav).with_context(|| format!("cannot read wav file {wav}"))?;
+    let started = Instant::now();
+    let outcome = pipeline.understand(audio.samples(), audio.sample_rate() as u32)?;
+    eprintln!("transcribed in {} ms", started.elapsed().as_millis());
+    print_outcome(outcome);
+    Ok(())
+}
+
+fn print_outcome(outcome: Option<Outcome>) {
+    match outcome {
+        None => println!("no speech detected"),
+        Some(Outcome::Command { text, score, .. }) => {
+            println!("command: {text} (score {score:.2})")
+        }
+        Some(Outcome::Text(text)) => println!("text: {text}"),
+    }
 }
 
 /// Temporary built-in command list until the config file lands (T5).
