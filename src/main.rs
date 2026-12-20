@@ -1,3 +1,4 @@
+use std::path::Path;
 use std::sync::mpsc;
 use std::time::{Duration, Instant};
 
@@ -10,7 +11,9 @@ use niceterminal_voice::engine::{ParakeetEngine, SpeechEngine, TransducerFiles};
 use niceterminal_voice::matcher::{MatcherConfig, Outcome, resolve};
 use niceterminal_voice::ptt::{Action, KeyEvent, PushToTalk};
 
-const USAGE: &str = "usage: niceterminal-voice listen                 hold Right Ctrl to dictate into the focused window
+const USAGE: &str = "usage: niceterminal-voice listen [--commands <pack.toml>]
+                                     hold Right Ctrl to dictate into the focused window;
+                                     prints state lines: ready, recording, idle, typed <text>
        niceterminal-voice record [--seconds <n>]  record the microphone and print the transcript
        niceterminal-voice transcribe <file.wav>   transcribe a wav file
 config: ./niceterminal-voice.toml in the working directory, else the built-in default";
@@ -20,7 +23,8 @@ const MIN_HOLD: Duration = Duration::from_millis(250);
 fn main() -> Result<()> {
     let args: Vec<String> = std::env::args().skip(1).collect();
     match args.iter().map(String::as_str).collect::<Vec<_>>()[..] {
-        ["listen"] => listen(),
+        ["listen"] => listen(None),
+        ["listen", "--commands", pack] => listen(Some(Path::new(pack))),
         ["record"] => record(4),
         ["record", "--seconds", n] => record(n.parse().context(USAGE)?),
         ["transcribe", wav] => transcribe(wav),
@@ -36,8 +40,16 @@ struct Pipeline {
 }
 
 impl Pipeline {
-    fn load() -> Result<Self> {
-        let config = Config::load()?;
+    /// Loads the config, plus an extra `[[commands]]` pack when given.
+    fn load(commands: Option<&Path>) -> Result<Self> {
+        let mut config = Config::load()?;
+        if let Some(pack) = commands {
+            let text = std::fs::read_to_string(pack)
+                .with_context(|| format!("cannot read {}", pack.display()))?;
+            config
+                .add_commands(&text)
+                .with_context(|| format!("invalid command pack {}", pack.display()))?;
+        }
         let files = TransducerFiles::from_dir(&config.model_dir)?;
         Ok(Self {
             filter: SpeechFilter::load(&config.vad_model)?,
@@ -56,8 +68,8 @@ impl Pipeline {
     }
 }
 
-fn listen() -> Result<()> {
-    let pipeline = Pipeline::load()?;
+fn listen(commands: Option<&Path>) -> Result<()> {
+    let pipeline = Pipeline::load(commands)?;
     let mut keyboard =
         Enigo::new(&enigo::Settings::default()).context("cannot simulate keyboard input")?;
 
@@ -75,32 +87,39 @@ fn listen() -> Result<()> {
         eprintln!("keyboard hook stopped: {hook:?}");
     });
 
-    eprintln!("ready: hold Right Ctrl, speak, release");
+    // State lines on stdout are read by the Pi extension; diagnostics go to stderr.
+    println!("ready");
+    eprintln!("hold Right Ctrl, speak, release");
     let mut ptt = PushToTalk::new(MIN_HOLD);
     let mut recorder = None;
     for (key, at) in keys {
         match ptt.on(key, at) {
             Action::Start => match Recorder::start() {
-                Ok(started) => recorder = Some(started),
+                Ok(started) => {
+                    recorder = Some(started);
+                    println!("recording");
+                }
                 Err(e) => eprintln!("microphone: {e:#}"),
             },
-            Action::Cancel => recorder = None,
+            Action::Cancel => {
+                if recorder.take().is_some() {
+                    println!("idle");
+                }
+            }
             Action::Finish => {
-                let Some((samples, rate)) = recorder.take().map(Recorder::stop) else {
-                    continue;
-                };
-                let typed = match pipeline.understand(&samples, rate) {
-                    Ok(Some(Outcome::Command { text, .. } | Outcome::Text(text))) => text,
-                    Ok(None) => continue,
-                    Err(e) => {
-                        eprintln!("transcription: {e:#}");
-                        continue;
+                if let Some((samples, rate)) = recorder.take().map(Recorder::stop) {
+                    match pipeline.understand(&samples, rate) {
+                        // No Enter: the user reviews before sending.
+                        Ok(Some(Outcome::Command { text, .. } | Outcome::Text(text))) => {
+                            match keyboard.text(&text) {
+                                Ok(()) => println!("typed {text}"),
+                                Err(e) => eprintln!("typing: {e}"),
+                            }
+                        }
+                        Ok(None) => {}
+                        Err(e) => eprintln!("transcription: {e:#}"),
                     }
-                };
-                eprintln!("> {typed}");
-                // No Enter: the user reviews before sending.
-                if let Err(e) = keyboard.text(&typed) {
-                    eprintln!("typing: {e}");
+                    println!("idle");
                 }
             }
             Action::Ignore => {}
@@ -110,7 +129,7 @@ fn listen() -> Result<()> {
 }
 
 fn record(seconds: u64) -> Result<()> {
-    let pipeline = Pipeline::load()?;
+    let pipeline = Pipeline::load(None)?;
     eprintln!("recording {seconds} s...");
     let recorder = Recorder::start()?;
     std::thread::sleep(Duration::from_secs(seconds));
@@ -120,7 +139,7 @@ fn record(seconds: u64) -> Result<()> {
 }
 
 fn transcribe(wav: &str) -> Result<()> {
-    let pipeline = Pipeline::load()?;
+    let pipeline = Pipeline::load(None)?;
     let audio =
         sherpa_onnx::Wave::read(wav).with_context(|| format!("cannot read wav file {wav}"))?;
     let started = Instant::now();

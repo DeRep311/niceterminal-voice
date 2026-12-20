@@ -31,8 +31,8 @@ command = "/btw"
 aliases = ["de paso"]
 
 [[commands]]
-command = "/skill-creation"
-aliases = ["crear skill"]
+command = "/skill:skill-creation"
+aliases = ["skill creation", "crear skill"]
 
 [[commands]]
 command = "/settings"

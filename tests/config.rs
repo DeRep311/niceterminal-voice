@@ -57,6 +57,54 @@ fn omitted_values_use_defaults() {
 }
 
 #[test]
+fn command_pack_adds_new_commands() {
+    let mut config = Config::embedded().unwrap();
+    config
+        .add_commands(
+            "[[commands]]\ncommand = \"/skill:skill-creation\"\naliases = [\"skill creation\"]",
+        )
+        .unwrap();
+    assert_eq!(
+        command(&config, "barra skill creation para reviews").as_deref(),
+        Some("/skill:skill-creation para reviews")
+    );
+    assert_eq!(
+        command(&config, "barra guia").as_deref(),
+        Some("/gentle:guide")
+    );
+}
+
+#[test]
+fn command_pack_unites_aliases_of_existing_commands() {
+    let mut config = Config::embedded().unwrap();
+    let before = config.matcher.commands.len();
+    config
+        .add_commands("[[commands]]\ncommand = \"/gentle:guide\"\naliases = [\"tour\"]")
+        .unwrap();
+    assert_eq!(config.matcher.commands.len(), before);
+    assert_eq!(
+        command(&config, "barra tour").as_deref(),
+        Some("/gentle:guide")
+    );
+    assert_eq!(
+        command(&config, "barra santal guide").as_deref(),
+        Some("/gentle:guide")
+    );
+}
+
+#[test]
+fn invalid_command_pack_is_rejected_without_changes() {
+    let mut config = Config::embedded().unwrap();
+    let before = config.matcher.commands.clone();
+    assert!(
+        config
+            .add_commands("[[commands]]\naliases = [\"x\"]")
+            .is_err()
+    );
+    assert_eq!(config.matcher.commands, before);
+}
+
+#[test]
 fn invalid_file_reports_the_problem() {
     let error = Config::parse("model_dir = 3").unwrap_err();
     let message = format!("{error:#}");
