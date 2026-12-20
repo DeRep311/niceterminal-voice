@@ -1,12 +1,19 @@
 use niceterminal_voice::matcher::{CommandSpec, MatcherConfig, Outcome, resolve};
 
+fn spec(command: &str, aliases: &[&str]) -> CommandSpec {
+    CommandSpec {
+        command: command.into(),
+        aliases: aliases.iter().map(|a| a.to_string()).collect(),
+    }
+}
+
 fn config() -> MatcherConfig {
     MatcherConfig {
         commands: vec![
-            CommandSpec::new("/gentle:guide", &["guia"]),
-            CommandSpec::new("/gentle:changes", &["cambios"]),
-            CommandSpec::new("/skill-creation", &[]),
-            CommandSpec::new("/btw", &["de paso"]),
+            spec("/gentle:guide", &["guia"]),
+            spec("/gentle:changes", &["cambios"]),
+            spec("/skill-creation", &[]),
+            spec("/btw", &["de paso"]),
         ],
         ..MatcherConfig::default()
     }

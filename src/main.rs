@@ -41,7 +41,7 @@ impl Pipeline {
         let files = TransducerFiles::from_dir(&config.model_dir)?;
         Ok(Self {
             filter: SpeechFilter::load(&config.vad_model)?,
-            engine: ParakeetEngine::load(&files, 4, "cpu")?,
+            engine: ParakeetEngine::load(&files, config.threads, &config.provider)?,
             matcher: config.matcher,
         })
     }

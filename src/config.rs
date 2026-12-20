@@ -11,11 +11,27 @@ pub const FILE_NAME: &str = "niceterminal-voice.toml";
 const EMBEDDED: &str = include_str!("../niceterminal-voice.toml");
 
 #[derive(Debug, Deserialize)]
+#[serde(default)]
 pub struct Config {
     pub model_dir: PathBuf,
     pub vad_model: PathBuf,
+    /// ONNX Runtime provider: "cpu", or "cuda" with a CUDA build of sherpa-onnx.
+    pub provider: String,
+    pub threads: i32,
     #[serde(flatten)]
     pub matcher: MatcherConfig,
+}
+
+impl Default for Config {
+    fn default() -> Self {
+        Self {
+            model_dir: "models/parakeet-tdt-0.6b-v3".into(),
+            vad_model: "models/silero_vad.onnx".into(),
+            provider: "cpu".into(),
+            threads: 4,
+            matcher: MatcherConfig::default(),
+        }
+    }
 }
 
 impl Config {

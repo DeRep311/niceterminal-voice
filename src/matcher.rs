@@ -18,15 +18,6 @@ pub struct CommandSpec {
     pub aliases: Vec<String>,
 }
 
-impl CommandSpec {
-    pub fn new(command: &str, aliases: &[&str]) -> Self {
-        Self {
-            command: command.to_string(),
-            aliases: aliases.iter().map(|a| a.to_string()).collect(),
-        }
-    }
-}
-
 #[derive(Debug, Clone, PartialEq, serde::Deserialize)]
 #[serde(default)]
 pub struct MatcherConfig {
@@ -86,18 +77,13 @@ pub fn resolve(transcript: &str, config: &MatcherConfig) -> Outcome {
     };
 
     let rest = &words[after_keyword..];
-    let separators = separator_mask(rest);
+    let spoken = spoken_keys(rest);
     let targets = targets(config);
 
     // (score, words consumed, command); higher score wins, then longer phrase.
     let mut best: Option<(f64, usize, &str)> = None;
     for consumed in 1..=rest.len().min(MAX_COMMAND_WORDS) {
-        let phrase: String = rest[..consumed]
-            .iter()
-            .zip(&separators)
-            .filter(|(_, is_sep)| !**is_sep)
-            .map(|(w, _)| compact(w))
-            .collect();
+        let phrase = spoken[..consumed].concat();
         if phrase.is_empty() {
             continue;
         }
@@ -146,46 +132,38 @@ fn targets(config: &MatcherConfig) -> Vec<(String, &str)> {
         .collect()
 }
 
-/// Marks spoken separators: "dos puntos", "guion", "guion bajo".
-fn separator_mask(words: &[&str]) -> Vec<bool> {
-    let compacted: Vec<String> = words.iter().map(|w| compact(w)).collect();
-    let mut mask = vec![false; words.len()];
-    for i in 0..compacted.len() {
-        let next = compacted.get(i + 1).map(String::as_str);
-        match (compacted[i].as_str(), next) {
-            ("dos", Some("puntos")) => {
-                mask[i] = true;
-                mask[i + 1] = true;
-            }
-            ("guion", Some("bajo")) => {
-                mask[i] = true;
-                mask[i + 1] = true;
-            }
-            ("guion", _) => mask[i] = true,
-            _ => {}
+/// Compacted words with spoken separators ("dos puntos", "guion", "guion bajo") emptied.
+fn spoken_keys(words: &[&str]) -> Vec<String> {
+    let mut keys: Vec<String> = words.iter().map(|w| compact(w)).collect();
+    for i in 0..keys.len() {
+        let pair = matches!(
+            (keys[i].as_str(), keys.get(i + 1).map(String::as_str)),
+            ("dos", Some("puntos")) | ("guion", Some("bajo"))
+        );
+        if pair {
+            keys[i + 1].clear();
+        }
+        if pair || keys[i] == "guion" {
+            keys[i].clear();
         }
     }
-    mask
+    keys
 }
 
 /// Lowercase, accents folded, only ASCII alphanumerics kept.
 fn compact(text: &str) -> String {
     text.chars()
         .flat_map(char::to_lowercase)
-        .map(fold_accent)
+        .map(|c| match c {
+            'á' | 'à' | 'ä' | 'â' => 'a',
+            'é' | 'è' | 'ë' | 'ê' => 'e',
+            'í' | 'ì' | 'ï' | 'î' => 'i',
+            'ó' | 'ò' | 'ö' | 'ô' => 'o',
+            'ú' | 'ù' | 'ü' | 'û' => 'u',
+            'ñ' => 'n',
+            'ç' => 'c',
+            other => other,
+        })
         .filter(char::is_ascii_alphanumeric)
         .collect()
-}
-
-fn fold_accent(c: char) -> char {
-    match c {
-        'á' | 'à' | 'ä' | 'â' => 'a',
-        'é' | 'è' | 'ë' | 'ê' => 'e',
-        'í' | 'ì' | 'ï' | 'î' => 'i',
-        'ó' | 'ò' | 'ö' | 'ô' => 'o',
-        'ú' | 'ù' | 'ü' | 'û' => 'u',
-        'ñ' => 'n',
-        'ç' => 'c',
-        other => other,
-    }
 }

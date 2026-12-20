@@ -46,8 +46,11 @@ fn user_file_defines_commands_and_aliases() {
 }
 
 #[test]
-fn keywords_and_threshold_default_when_omitted() {
-    let config = Config::parse("model_dir = \"m\"\nvad_model = \"v\"").unwrap();
+fn omitted_values_use_defaults() {
+    let config = Config::parse("").unwrap();
+    assert_eq!(config.model_dir, Path::new("models/parakeet-tdt-0.6b-v3"));
+    assert_eq!(config.provider, "cpu");
+    assert_eq!(config.threads, 4);
     assert_eq!(config.matcher.keywords, ["barra", "slash", "comando"]);
     assert!((config.matcher.threshold - 0.8).abs() < f64::EPSILON);
     assert!(config.matcher.commands.is_empty());

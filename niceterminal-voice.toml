@@ -6,6 +6,10 @@
 model_dir = "models/parakeet-tdt-0.6b-v3"
 vad_model = "models/silero_vad.onnx"
 
+# "cpu", or "cuda" when SHERPA_ONNX_LIB_DIR points at a CUDA build of sherpa-onnx.
+provider = "cpu"
+threads = 4
+
 # An utterance is a command only when it starts with one of these words.
 keywords = ["barra", "slash", "comando"]
 
