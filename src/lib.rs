@@ -1,0 +1,3 @@
+//! niceterminal-voice: push-to-talk dictation with spoken slash-command matching.
+
+pub mod matcher;
