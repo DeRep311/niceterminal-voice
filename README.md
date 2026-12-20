@@ -129,5 +129,5 @@ slash commands, which is what this project adds.
 cargo test                          # unit tests
 cargo test -- --include-ignored     # plus model-backed tests (needs models/)
 cargo clippy --all-targets
-node --test pi-extension/           # Pi extension (Node 22.6+)
+node --test pi-extension/           # Pi extension (Node 23.6+, runs .ts natively)
 ```
